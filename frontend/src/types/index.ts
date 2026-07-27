@@ -37,6 +37,12 @@ export interface ChatMessage {
   activitySteps?: ActivityStep[]
   /** Current high-level stage label */
   stageLabel?: string
+  /** Backend TaskStage enum key, drives the 6-stage rail */
+  taskStage?: string
+  /** Optional model reasoning shown in the "看全过程" thinking block */
+  reasoning?: string
+  /** Optional "next step" plan derived from agent-decision logs */
+  planNext?: string
   /** Accumulated progress data from backend polling */
   progress?: {
     task_stage?: string

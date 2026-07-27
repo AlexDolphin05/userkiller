@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { GripVertical } from 'lucide-react'
 import TitleBar from './components/TitleBar'
 import SessionSidebar from './components/SessionSidebar'
 import WorkspacePanel from './components/WorkspacePanel'
@@ -9,6 +10,26 @@ import api, { subscribeToSessionStatus } from './utils/api'
 import { showToast } from './utils/toast'
 import type { Session, ChatMessage, FileInfo, ActivityStep, ExecutionStatusResponse } from './types'
 import './App.css'
+
+type LayoutPreset = 'balanced' | 'chat' | 'focus'
+type DetailLevel = 'result' | 'summary' | 'full'
+type PanelId = 'notebook' | 'folder' | 'chat'
+
+const DETAIL_LABELS: Record<DetailLevel, string> = { result: '只看结果', summary: '看总结', full: '看全过程' }
+const PANEL_LABELS: Record<PanelId, string> = { notebook: '我的记事本', folder: '文件夹', chat: '对话' }
+const DEFAULT_ORDER: PanelId[] = ['notebook', 'folder', 'chat']
+/** Each preset defines both the column order and which sides are collapsed. */
+const PRESET_ORDER: Record<LayoutPreset, PanelId[]> = {
+  balanced: ['notebook', 'folder', 'chat'],
+  chat: ['notebook', 'chat', 'folder'],
+  focus: ['notebook', 'chat', 'folder'],
+}
+
+function isPanelOrder(value: unknown): value is PanelId[] {
+  return Array.isArray(value)
+    && value.length === DEFAULT_ORDER.length
+    && DEFAULT_ORDER.every(id => value.includes(id))
+}
 
 interface SessionDataCache {
   workspaceFiles: FileInfo[]
@@ -27,10 +48,15 @@ function App() {
   const [outputFiles, setOutputFiles] = useState<FileInfo[]>([])
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const sessionDataCache = useRef<Map<string, SessionDataCache>>(new Map())
-  const [isSessionSidebarOpen, setIsSessionSidebarOpen] = useState(true)
   const [focusedFile, setFocusedFile] = useState('')
   const [showTemplateLibrary, setShowTemplateLibrary] = useState(false)
   const [templateMode, setTemplateMode] = useState<'modal' | 'sidebar'>('modal')
+  const [layoutPreset, setLayoutPreset] = useState<LayoutPreset>('balanced')
+  const [collapsed, setCollapsed] = useState<{ notebook: boolean; folder: boolean }>({ notebook: false, folder: false })
+  const [panelOrder, setPanelOrder] = useState<PanelId[]>(DEFAULT_ORDER)
+  const [dragPanel, setDragPanel] = useState<PanelId | null>(null)
+  const [dropPanel, setDropPanel] = useState<PanelId | null>(null)
+  const [defaultDetailLevel, setDefaultDetailLevel] = useState<DetailLevel>('summary')
   const sseCleanupRef = useRef<Record<string, () => void>>({})
 
   useEffect(() => {
@@ -71,8 +97,98 @@ function App() {
       setTemplateMode('sidebar')
       setShowTemplateLibrary(true)
     }
+    const savedPreset = localStorage.getItem('layoutPreset') as LayoutPreset | null
+    if (savedPreset === 'balanced' || savedPreset === 'chat' || savedPreset === 'focus') {
+      setLayoutPreset(savedPreset)
+      if (savedPreset === 'focus') setCollapsed({ notebook: true, folder: true })
+    }
+    const savedDetail = localStorage.getItem('defaultDetailLevel') as DetailLevel | null
+    if (savedDetail === 'result' || savedDetail === 'summary' || savedDetail === 'full') {
+      setDefaultDetailLevel(savedDetail)
+    }
+    try {
+      const savedOrder = JSON.parse(localStorage.getItem('panelOrder') || 'null')
+      if (isPanelOrder(savedOrder)) setPanelOrder(savedOrder)
+    } catch {
+      /* ignore malformed stored order */
+    }
   }, [])
-  
+
+  const changePreset = (preset: LayoutPreset) => {
+    setLayoutPreset(preset)
+    localStorage.setItem('layoutPreset', preset)
+    setCollapsed(preset === 'focus' ? { notebook: true, folder: true } : { notebook: false, folder: false })
+    setPanelOrder(PRESET_ORDER[preset])
+    localStorage.setItem('panelOrder', JSON.stringify(PRESET_ORDER[preset]))
+  }
+
+  /* ── Panel reordering: drag a column's grip onto another column to swap them ── */
+  const panelDragProps = (id: PanelId) => ({
+    draggable: true,
+    onDragStart: (e: React.DragEvent<HTMLElement>) => {
+      const col = (e.currentTarget as HTMLElement).closest('.col')
+      if (col) e.dataTransfer.setDragImage(col, 60, 40)
+      e.dataTransfer.effectAllowed = 'move'
+      // Marks the payload as a panel move so file drop zones can ignore it.
+      e.dataTransfer.setData('application/x-panel', id)
+      setDragPanel(id)
+    },
+    onDragEnd: () => { setDragPanel(null); setDropPanel(null) },
+    title: `拖动「${PANEL_LABELS[id]}」与其他栏交换位置`,
+  })
+
+  const swapPanels = (a: PanelId, b: PanelId) => {
+    setPanelOrder(prev => {
+      const next = [...prev]
+      const ia = next.indexOf(a)
+      const ib = next.indexOf(b)
+      if (ia < 0 || ib < 0) return prev
+      next[ia] = b
+      next[ib] = a
+      localStorage.setItem('panelOrder', JSON.stringify(next))
+      return next
+    })
+    showToast('info', `已把「${PANEL_LABELS[a]}」和「${PANEL_LABELS[b]}」换位`)
+  }
+
+  const panelDropProps = (id: PanelId) => ({
+    onDragOver: (e: React.DragEvent<HTMLElement>) => {
+      if (!dragPanel || dragPanel === id) return
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'move'
+      if (dropPanel !== id) setDropPanel(id)
+    },
+    onDragLeave: (e: React.DragEvent<HTMLElement>) => {
+      if (e.currentTarget.contains(e.relatedTarget as Node)) return
+      setDropPanel(prev => (prev === id ? null : prev))
+    },
+    onDrop: (e: React.DragEvent<HTMLElement>) => {
+      if (!dragPanel || dragPanel === id) return
+      e.preventDefault()
+      swapPanels(dragPanel, id)
+      setDragPanel(null)
+      setDropPanel(null)
+    },
+  })
+
+  const collapseCol = (col: 'notebook' | 'folder') => setCollapsed(prev => ({ ...prev, [col]: true }))
+
+  const expandCol = (col: 'notebook' | 'folder') => {
+    setCollapsed(prev => ({ ...prev, [col]: false }))
+    setLayoutPreset(prev => {
+      if (prev === 'focus') { localStorage.setItem('layoutPreset', 'balanced'); return 'balanced' }
+      return prev
+    })
+  }
+
+  const cycleDetailDefault = () => {
+    const order: DetailLevel[] = ['result', 'summary', 'full']
+    const next = order[(order.indexOf(defaultDetailLevel) + 1) % order.length]
+    setDefaultDetailLevel(next)
+    localStorage.setItem('defaultDetailLevel', next)
+    showToast('info', `回复详细程度默认：${DETAIL_LABELS[next]}`)
+  }
+
   useEffect(() => {
     const handleKeyPress = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 't') {
@@ -205,7 +321,6 @@ function App() {
   }
 
   const handleSendMessage = async (userInput: string, options: SendMessageOptions = {}) => {
-    setIsSessionSidebarOpen(false)
     if (!currentSession) {
       try {
         const data = await api.session.create('')
@@ -356,6 +471,7 @@ function App() {
       timestamp: new Date().toISOString(),
       loading: true,
       stageLabel: '正在理解你的目标',
+      taskStage: 'understand',
       activitySteps: [],
     }
     setMessages(prev => [...prev, loadingMessage])
@@ -390,13 +506,19 @@ function App() {
       async (payload) => {
         if (payload.status === 'executing' && payload.progress) {
           const activitySteps = buildActivitySteps(payload.progress)
+          const taskStage = payload.progress.task_stage
+          const planNext = extractPlanNext(payload.progress)
           setMessages(prev => {
             const lastIdx = prev.length - 1
             const lastMsg = prev[lastIdx]
             if (!lastMsg?.loading) return prev
             const merged = mergeActivitySteps(lastMsg.activitySteps || [], activitySteps)
-            if (merged === lastMsg.activitySteps && lastMsg.stageLabel === payload.progress!.task_stage_label) return prev
-            return [...prev.slice(0, lastIdx), { ...lastMsg, stageLabel: payload.progress!.task_stage_label, activitySteps: merged }]
+            const unchanged = merged === lastMsg.activitySteps
+              && lastMsg.stageLabel === payload.progress!.task_stage_label
+              && lastMsg.taskStage === taskStage
+              && lastMsg.planNext === planNext
+            if (unchanged) return prev
+            return [...prev.slice(0, lastIdx), { ...lastMsg, stageLabel: payload.progress!.task_stage_label, taskStage, activitySteps: merged, planNext }]
           })
         } else if (payload.status === 'completed' || payload.status === 'error' || payload.status === 'stopped') {
           if (sseCleanupRef.current[sessionId]) {
@@ -411,6 +533,14 @@ function App() {
             .map(f => ({ name: f.name, size: f.size, path: `output/${f.name}` }))
           const summaryMessage = generateCompletionSummary(payload, generatedFiles)
 
+          const completedSteps = buildActivitySteps({
+            workflow_steps: (payload.result?.workflow_steps || []) as NonNullable<ExecutionStatusResponse['progress']>['workflow_steps'],
+            logs: (payload.result?.logs || []) as NonNullable<ExecutionStatusResponse['progress']>['logs'],
+          } as NonNullable<ExecutionStatusResponse['progress']>).map(s => ({
+            ...s,
+            status: (s.status === 'error' ? 'error' : 'completed') as ActivityStep['status'],
+          }))
+
           const finalMessage: ChatMessage = {
             role: 'assistant',
             content: summaryMessage,
@@ -420,6 +550,8 @@ function App() {
             logs: payload.result?.logs,
             generated_code: payload.result?.generatedCode,
             generated_files: generatedFiles.length > 0 ? generatedFiles : undefined,
+            activitySteps: completedSteps,
+            taskStage: payload.status === 'completed' ? 'complete' : undefined,
           }
 
           setMessages(prev => {
@@ -609,6 +741,20 @@ function App() {
     return null
   }
 
+  /** Pull a short "next step" hint from the most recent agent-decision log. */
+  const extractPlanNext = (progress: NonNullable<ExecutionStatusResponse['progress']>): string | undefined => {
+    const logs = progress.logs || []
+    for (let i = logs.length - 1; i >= 0; i--) {
+      const log = logs[i]
+      const content = log.content || ''
+      if (log.step === 'agent-decision' || content.includes('下一步') || content.includes('决定')) {
+        const cleaned = content.replace(/^决定[:：]?\s*/, '').replace(/^下一步[:：]?\s*/, '').trim()
+        if (cleaned) return cleaned.length > 60 ? cleaned.slice(0, 57) + '...' : cleaned
+      }
+    }
+    return undefined
+  }
+
   const generateCompletionSummary = (status: import('./types').ExecutionStatusResponse, generatedFiles: Array<{name: string; size: number; path: string}>): string => {
     if (status.status === 'error') {
       return `❌ 任务执行失败\n\n${status.error || '未知错误，请查看执行日志了解详情。'}`
@@ -658,64 +804,105 @@ function App() {
   }
 
   return (
-    <div className="app">
-      <TitleBar 
-        currentSession={currentSession}
+    <div className="app on-wood">
+      <TitleBar
         onOpenTemplates={() => setShowTemplateLibrary(true)}
-        templateMode={templateMode}
+        layoutPreset={layoutPreset}
+        onChangePreset={changePreset}
+        onOpenSettings={cycleDetailDefault}
       />
-      <div className="app-content">
-        <SessionSidebar
-          sessions={sessions}
-          currentSession={currentSession}
-          isOpen={isSessionSidebarOpen}
-          onToggle={() => setIsSessionSidebarOpen(!isSessionSidebarOpen)}
-          onSelectSession={handleSelectSession}
-          onDeleteSession={handleDeleteSession}
-          onCreateSession={handleCreateSession}
-        />
-        <WorkspacePanel
-          workspaceFiles={workspaceFiles}
-          outputFiles={outputFiles}
-          isOpen={true}
-          onToggle={() => {}}
-          onUploadFile={handleUploadFile}
-          onDeleteFile={handleDeleteFile}
-          currentSession={currentSession}
-          focusedFile={focusedFile}
-          onFocusFile={setFocusedFile}
-        />
-        <ChatArea
-          messages={messages}
-          currentSession={currentSession}
-          onSendMessage={handleSendMessage}
-          isExecuting={isExecuting}
-          onSaveAsTemplate={handleSaveAsTemplate}
-          onStopExecution={handleStopExecution}
-          focusedFile={focusedFile}
-          onRevertToMessage={handleRevertToMessage}
-          onOpenGeneratedFile={handleOpenGeneratedFile}
-          onDownloadGeneratedFile={handleDownloadGeneratedFile}
-        />
-        {templateMode === 'sidebar' && showTemplateLibrary && (
-          <TemplateLibrary
-            mode="sidebar"
-            onClose={() => {}}
-            onUseTemplate={() => {}}
-            onToggleMode={() => {}}
-            currentSession={currentSession}
-          />
-        )}
-        {templateMode === 'modal' && showTemplateLibrary && (
-          <TemplateLibrary
-            mode="modal"
-            onClose={() => setShowTemplateLibrary(false)}
-            onUseTemplate={() => {}}
-            onToggleMode={() => {}}
-            currentSession={currentSession}
-          />
-        )}
+      <div className="desk" data-preset={layoutPreset}>
+        {panelOrder.map(id => {
+          const cls = [
+            'col',
+            `col--${id}`,
+            dragPanel === id ? 'col--dragging' : '',
+            dropPanel === id ? 'col--drop' : '',
+          ].filter(Boolean).join(' ')
+
+          if (id !== 'chat' && collapsed[id]) {
+            return (
+              <div
+                key={id}
+                className={`${cls} col--collapsed`}
+                onClick={() => expandCol(id)}
+                title={`展开${PANEL_LABELS[id]}`}
+                {...panelDropProps(id)}
+              >
+                <span className="rail-grip" {...panelDragProps(id)}>
+                  <GripVertical size={14} strokeWidth={2.5} />
+                </span>
+                <span className="rail-label">{PANEL_LABELS[id]}</span>
+              </div>
+            )
+          }
+
+          if (id === 'notebook') {
+            return (
+              <div key={id} className={cls} {...panelDropProps(id)}>
+                <SessionSidebar
+                  sessions={sessions}
+                  currentSession={currentSession}
+                  onSelectSession={handleSelectSession}
+                  onDeleteSession={handleDeleteSession}
+                  onCreateSession={handleCreateSession}
+                  onCollapse={() => collapseCol('notebook')}
+                  dragHandleProps={panelDragProps('notebook')}
+                />
+              </div>
+            )
+          }
+
+          if (id === 'folder') {
+            return (
+              <div key={id} className={cls} {...panelDropProps(id)}>
+                <WorkspacePanel
+                  workspaceFiles={workspaceFiles}
+                  outputFiles={outputFiles}
+                  onUploadFile={handleUploadFile}
+                  onDeleteFile={handleDeleteFile}
+                  currentSession={currentSession}
+                  focusedFile={focusedFile}
+                  onFocusFile={setFocusedFile}
+                  onCollapse={() => collapseCol('folder')}
+                  dragHandleProps={panelDragProps('folder')}
+                />
+              </div>
+            )
+          }
+
+          return (
+            <div key={id} className={cls} {...panelDropProps(id)}>
+              <ChatArea
+                messages={messages}
+                currentSession={currentSession}
+                onSendMessage={handleSendMessage}
+                isExecuting={isExecuting}
+                onSaveAsTemplate={handleSaveAsTemplate}
+                onStopExecution={handleStopExecution}
+                focusedFile={focusedFile}
+                onRevertToMessage={handleRevertToMessage}
+                onOpenGeneratedFile={handleOpenGeneratedFile}
+                onDownloadGeneratedFile={handleDownloadGeneratedFile}
+                onUploadFile={handleUploadFile}
+                onClearFocus={() => setFocusedFile('')}
+                defaultDetailLevel={defaultDetailLevel}
+                dragHandleProps={panelDragProps('chat')}
+              />
+            </div>
+          )
+        })}
       </div>
+
+      {showTemplateLibrary && (
+        <TemplateLibrary
+          mode="modal"
+          onClose={() => setShowTemplateLibrary(false)}
+          onUseTemplate={() => {}}
+          onToggleMode={() => {}}
+          currentSession={currentSession}
+        />
+      )}
       <ToastContainer />
     </div>
   )

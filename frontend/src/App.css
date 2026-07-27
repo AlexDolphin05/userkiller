@@ -1,18 +1,161 @@
+/* ══════════ DeskShell — warm walnut desk, top bar, three-column PanelHost ══════════ */
 .app {
+  position: relative;
   width: 100vw;
   height: 100vh;
-  background: var(--bg-primary);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  position: relative;
-  z-index: 1;
+  color: var(--color-text);
+  background-color: var(--wood-base);
+  /* Figured walnut, satin-lacquered: warm amber depth through the middle,
+     deepening to shadow at the edges, with a broad soft polish reflection.
+     Grain fibre and plank seams come from ::before, the vignette from ::after. */
+  background-image:
+    /* satin polish — a wide, soft reflection raking across the surface */
+    linear-gradient(104deg,
+      transparent 8%,
+      rgba(255, 224, 175, 0.10) 26%,
+      rgba(255, 224, 175, 0.045) 41%,
+      transparent 58%),
+    /* cathedral figure — arcs of lighter and darker heartwood */
+    radial-gradient(120% 44% at 26% 16%, rgba(186, 126, 68, 0.22), transparent 62%),
+    radial-gradient(150% 56% at 54% 42%, rgba(74, 46, 24, 0.30), transparent 66%),
+    radial-gradient(95% 100% at 64% 78%, rgba(38, 24, 12, 0.34), transparent 62%),
+    /* warm amber core, so the timber glows rather than sits flat */
+    radial-gradient(1100px 560px at 46% 30%, rgba(160, 100, 52, 0.26), transparent 68%),
+    /* soft overhead light falling on the desk */
+    radial-gradient(1200px 600px at 50% -10%, rgba(206, 162, 108, 0.20), transparent 62%),
+    /* base tone — darker lip at top, warm through the middle, shadow at bottom */
+    linear-gradient(180deg,
+      var(--wood-lo) 0%,
+      var(--wood-hi) 13%,
+      var(--wood-warm) 38%,
+      var(--wood-base) 62%,
+      var(--wood-lo) 100%);
+}
+/* Grain: fine vertical fibre, broad organic streaks, and plank seams. */
+.app::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    /* plank seams — a dark joint with a lit edge, every ~268px */
+    repeating-linear-gradient(90deg,
+      rgba(22, 12, 4, 0.60) 0 1.5px,
+      rgba(255, 214, 164, 0.07) 1.5px 3px,
+      transparent 3px 268px),
+    /* crisp fine grain lines */
+    repeating-linear-gradient(90deg,
+      transparent 0 3px,
+      rgba(44, 18, 6, 0.10) 3px 4px,
+      transparent 4px 8px,
+      rgba(255, 206, 156, 0.035) 8px 9px,
+      transparent 9px 17px),
+    /* broader organic streaks — the figure in the timber */
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='w'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.7 0.011' numOctaves='4' seed='11' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23w)'/%3E%3C/svg%3E");
+  opacity: 0.3;
+  mix-blend-mode: overlay;
+}
+/* Vignette — the desk falls into shadow at the edges, like a lit room. */
+.app::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(128% 96% at 50% 42%, transparent 52%, rgba(16, 8, 2, 0.46) 100%);
 }
 
-.app-content {
-  display: flex;
+/* PanelHost — the three columns */
+.desk {
+  position: relative;
+  z-index: 1;
   flex: 1;
-  margin-top: 38px;
+  min-height: 0;
+  display: flex;
+  padding: 16px;
+  gap: 16px;
+}
+
+.col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-radius: 18px;
+  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), flex-basis 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 0.18s ease, transform 0.18s ease;
+}
+
+/* ── Panel reordering ── */
+.panel-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 2px;
+  border-radius: 6px;
+  cursor: grab;
+  transition: color 0.16s ease, background 0.16s ease;
+}
+.panel-grip:active { cursor: grabbing; }
+.panel-grip:hover { background: rgba(255, 255, 255, 0.12); }
+
+/* the column being dragged fades back */
+.col--dragging { opacity: 0.42; }
+
+/* the column it would swap with lifts and shows a landing outline */
+.col--drop { transform: translateY(-3px); }
+.col--drop::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  z-index: 5;
+  border: 2px dashed var(--tape-yellow);
+  border-radius: 20px;
+  background: rgba(255, 236, 196, 0.10);
+  pointer-events: none;
+}
+
+/* Column sizing per preset (expanded columns) */
+.col--notebook { width: 252px; flex-shrink: 0; }
+.col--folder   { width: 302px; flex-shrink: 0; }
+
+.desk[data-preset="chat"] .col--notebook { width: 208px; flex-shrink: 0; }
+.desk[data-preset="chat"] .col--folder   { width: 250px; flex-shrink: 0; }
+
+.col--chat { flex: 1; min-width: 0; }
+
+/* Collapsed side column → vertical rail (always overrides preset width) */
+.col--collapsed {
+  width: 46px !important;
+  flex: 0 0 46px !important;
+  background: var(--tray);
+  border-radius: 16px;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
   overflow: hidden;
-  gap: 0;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 200, 0.07),
+    0 8px 22px rgba(12, 6, 2, 0.30);
+  transition: background 0.18s ease;
+}
+.col--collapsed:hover { background: var(--tray-hover); }
+.rail-label {
+  writing-mode: vertical-rl;
+  font-family: var(--font-heading);
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  color: var(--color-bg);
+  opacity: 0.82;
+}
+.rail-grip { color: rgba(245, 234, 216, 0.4); margin-bottom: 10px; }
+
+@media (max-width: 1160px) {
+  .col--notebook:not(.col--collapsed) { width: 216px; }
+  .col--folder:not(.col--collapsed) { width: 258px; }
 }
