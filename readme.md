@@ -9,7 +9,8 @@
 - 表格与文档处理：支持 Excel/CSV 预览汇总、Word 结构读取与模板回填等能力
 - Agent 工具循环：观察文件、读取内容、生成结果、校验输出、必要时请求澄清
 - 模板系统：可将成功任务保存为模板并复用
-- 桌面与浏览器访问：支持 Vite Web 前端和 Electron 桌面壳
+- 多端访问：浏览器、Electron 桌面壳、iOS / Android（Capacitor）、鸿蒙（ArkWeb 壳），
+  界面按手机 / 平板 / 桌面三档自适应，详见 `多端适配.md`
 
 ## 快速开始
 
@@ -34,6 +35,17 @@ npm --prefix backend install
 npm --prefix frontend install
 npm --prefix electron install
 ```
+
+### 初始化 Python 沙箱（必做）
+
+Agent 的 `execute_python` 工具跑在一个独立虚拟环境里（pandas / openpyxl 等白名单包）。
+**不执行这一步，所有需要计算的表格任务都会失败**，Agent 只能退化成手写结果：
+
+```bash
+bash backend/scripts/setup-python-sandbox.sh
+```
+
+生成的 `backend/python-sandbox-venv/` 体积较大，已在 `.gitignore` 中忽略。
 
 ### 启动开发环境
 
@@ -111,15 +123,20 @@ userkiller/
 │   ├── config.example.json  # 配置示例
 │   ├── package.json
 │   └── tsconfig.json
-├── frontend/                # React + Vite 前端
+├── frontend/                # React + Vite 前端（五端共用同一套代码）
 │   ├── src/components/      # 会话侧栏、聊天区、工作区、模板库等组件
-│   ├── src/utils/api.js     # 前端 API 封装
+│   ├── src/platform/        # 平台抽象层：环境探测、原生桥、后端地址、断点
+│   ├── src/utils/api.ts     # 前端 API 封装
+│   ├── capacitor.config.ts  # iOS / Android 壳配置
+│   ├── ios/ android/        # Capacitor 生成的原生工程
 │   └── package.json
 ├── electron/                # Electron 桌面应用入口
 │   ├── main.js
 │   ├── preload.js
 │   └── package.json
+├── harmony/                 # 鸿蒙 ArkTS 壳（ArkWeb 加载前端产物）
 ├── start.sh                 # macOS/Linux 一键启动脚本
+├── 多端适配.md              # 多端架构、断点、各端构建方式
 └── 启动步骤.md              # 更详细的启动说明
 ```
 
@@ -143,6 +160,11 @@ userkiller/
 ### 桌面应用
 
 - Electron
+
+### 移动端 / 鸿蒙
+
+- iOS、Android：Capacitor 8（Preferences / Filesystem / Share / Keyboard / StatusBar / App）
+- 鸿蒙：ArkTS + ArkWeb `Web` 组件 + `javaScriptProxy` 原生桥（API 12+）
 
 ## 使用流程
 
