@@ -132,3 +132,30 @@
   color: color-mix(in srgb, var(--ink) 50%, transparent);
   margin-top: 7px;
 }
+
+/* ══════════ 移动端：记事本页作为独立一屏，便利贴排成两列 ══════════ */
+/* 手机形态（与 platform/useBreakpoint.ts 判定一致：窄屏，或矮的横屏） */
+@media (max-width: 767px), (max-width: 1179px) and (max-height: 519px) {
+  .notebook-head { padding-left: 14px; padding-right: 10px; }
+  .head-collapse { display: none; }
+
+  .new-page-btn { min-height: var(--touch-target); font-size: 15px; }
+
+  /* 单栏铺满时一列太空，两列刚好一屏看到 6~8 页 */
+  .notes-scroll {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    align-content: start;
+    padding-bottom: 12px;
+  }
+  .notes-empty { grid-column: 1 / -1; }
+  .session-note { margin-bottom: 0; min-height: 92px; }
+  .note-title { font-size: 14px; }
+}
+
+@media (pointer: coarse) {
+  /* 悬停才出现的删除按钮在触摸端常显 */
+  .note-delete { opacity: 0.55; }
+  .note-delete:active { opacity: 1; background: rgba(0, 0, 0, 0.08); }
+}

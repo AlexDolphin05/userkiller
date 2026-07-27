@@ -1,6 +1,5 @@
 import { X } from 'lucide-react'
 import { useToast } from '../utils/toast'
-// @ts-expect-error - css side-effect import
 import './ToastContainer.css'
 
 function ToastContainer() {

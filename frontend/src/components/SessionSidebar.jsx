@@ -64,6 +64,14 @@ function SessionSidebar({ sessions, currentSession, onSelectSession, onDeleteSes
                 className={`session-note ${isActive ? 'active' : ''}`}
                 style={{ background: style.note, transform: `rotate(${rotationFor(session.id)}deg)` }}
                 onClick={() => onSelectSession(session)}
+                /* 便利贴是 div，补上按钮语义：键盘可达、读屏可念、鸿蒙无障碍也认 */
+                role="button"
+                tabIndex={0}
+                aria-pressed={isActive}
+                aria-label={`打开会话：${session.name || '未命名的一页'}`}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelectSession(session) }
+                }}
               >
                 <span className="note-pin" style={{ background: style.pin }} />
                 <button

@@ -82,3 +82,27 @@
 }
 .topbar-btn:hover { background: #fff; }
 .topbar-btn:active { transform: translateY(1px); }
+
+/* ══════════ 移动端顶栏：压低高度，标题让给会话名 ══════════ */
+.topbar--compact {
+  height: 54px;
+  padding: 0 10px 0 12px;
+}
+.topbar--compact .brand-mark { width: 34px; height: 34px; border-radius: 10px; }
+.topbar--compact .topbar-brand { gap: 10px; min-width: 0; }
+.topbar--compact .brand-text { min-width: 0; }
+.topbar--compact .brand-title {
+  font-size: 16px;
+  /* 会话名可能很长，一行截断 */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 46vw;
+}
+.topbar--compact .brand-sub { font-size: 10.5px; }
+.topbar--compact .topbar-actions { gap: 6px; }
+
+/* 手机形态（与 platform/useBreakpoint.ts 判定一致：窄屏，或矮的横屏） */
+@media (max-width: 767px), (max-width: 1179px) and (max-height: 519px) {
+  .topbar { padding: 0 10px 0 12px; }
+}

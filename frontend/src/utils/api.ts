@@ -1,4 +1,7 @@
 import { apiClient } from './apiClient'
+import { apiUrl } from '../platform/serverConfig'
+import { isNative } from '../platform/env'
+import { openSessionFile, saveSessionFile } from '../platform/files'
 import type {
   Session,
   SessionListResponse,
@@ -16,11 +19,17 @@ import type {
   ChatMessage,
 } from '../types'
 
-const API_BASE = '/api'
-
 const SSE_RECONNECT_DELAY = 2000
 const SSE_MAX_RETRIES = 5
 
+/**
+ * 执行进度订阅。
+ *
+ * 浏览器 / Electron 用原生 EventSource（同源或已开 CORS，最稳）。
+ * iOS / Android / 鸿蒙用 fetch + ReadableStream 自己解析 SSE：EventSource 不能带
+ * Authorization 头，而原生端连的是远程后端，开了鉴权就必须带 token —— 这样也不用
+ * 把 token 塞进 URL 查询串。
+ */
 export function subscribeToSessionStatus(
   sessionId: string,
   onMessage: (payload: ExecutionStatusResponse) => void,
@@ -28,46 +37,99 @@ export function subscribeToSessionStatus(
 ): () => void {
   let retries = 0
   let eventSource: EventSource | null = null
+  let abortController: AbortController | null = null
   let closed = false
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 
-  function connect() {
-    if (closed) return
-    const url = `${API_BASE}/sessions/${sessionId}/stream`
-    eventSource = new EventSource(url)
+  const streamUrl = () => apiUrl(`/sessions/${sessionId}/stream`)
 
-    eventSource.onmessage = (event) => {
-      retries = 0
-      try {
-        const payload = JSON.parse(event.data) as ExecutionStatusResponse
-        onMessage(payload)
-        if (payload.status === 'completed' || payload.status === 'error' || payload.status === 'stopped') {
-          cleanup()
-        }
-      } catch (e) {
-        console.error('SSE parse error:', e)
+  function handleData(data: string) {
+    retries = 0
+    try {
+      const payload = JSON.parse(data) as ExecutionStatusResponse
+      onMessage(payload)
+      if (payload.status === 'completed' || payload.status === 'error' || payload.status === 'stopped') {
+        cleanup()
       }
+    } catch (e) {
+      console.error('SSE parse error:', e)
     }
+  }
 
+  function scheduleReconnect(event: Event) {
+    if (closed) return
+    retries++
+    if (retries > SSE_MAX_RETRIES) {
+      if (onError) onError(event)
+      cleanup()
+      return
+    }
+    reconnectTimer = setTimeout(connect, SSE_RECONNECT_DELAY * retries)
+  }
+
+  function connectEventSource() {
+    eventSource = new EventSource(streamUrl())
+    eventSource.onmessage = (event) => handleData(event.data)
     eventSource.onerror = (event) => {
       eventSource?.close()
       eventSource = null
-      if (closed) return
-
-      retries++
-      if (retries > SSE_MAX_RETRIES) {
-        if (onError) onError(event)
-        cleanup()
-        return
-      }
-      reconnectTimer = setTimeout(connect, SSE_RECONNECT_DELAY * retries)
+      scheduleReconnect(event)
     }
+  }
+
+  async function connectFetchStream() {
+    const controller = new AbortController()
+    abortController = controller
+    const headers: Record<string, string> = { Accept: 'text/event-stream' }
+    const token = localStorage.getItem('auth_token')
+    if (token) headers.Authorization = `Bearer ${token}`
+
+    try {
+      const response = await fetch(streamUrl(), { headers, signal: controller.signal })
+      if (!response.ok || !response.body) throw new Error(`SSE HTTP ${response.status}`)
+
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        // 事件之间以空行分隔，对应后端的 res.write(`data: ...\n\n`)
+        let boundary = buffer.indexOf('\n\n')
+        while (boundary !== -1) {
+          const frame = buffer.slice(0, boundary)
+          buffer = buffer.slice(boundary + 2)
+          const data = frame
+            .split('\n')
+            .filter((line) => line.startsWith('data:'))
+            .map((line) => line.slice(5).trim())
+            .join('\n')
+          if (data) handleData(data)
+          if (closed) return
+          boundary = buffer.indexOf('\n\n')
+        }
+      }
+      if (!closed) scheduleReconnect(new Event('sse-closed'))
+    } catch (err) {
+      if (closed || (err instanceof DOMException && err.name === 'AbortError')) return
+      scheduleReconnect(new Event('sse-error'))
+    }
+  }
+
+  function connect() {
+    if (closed) return
+    if (isNative) void connectFetchStream()
+    else connectEventSource()
   }
 
   function cleanup() {
     closed = true
     eventSource?.close()
     eventSource = null
+    abortController?.abort()
+    abortController = null
     if (reconnectTimer) clearTimeout(reconnectTimer)
   }
 
@@ -157,27 +219,26 @@ export const sessionApi = {
   },
 
   /**
-   * 下载会话文件
+   * 保存会话文件到用户可见位置。
+   * 浏览器走下载，iOS/Android/鸿蒙写入沙箱后弹系统「存储到文件」面板。
    */
   async downloadFile(
     sessionId: string,
-    filePath: string,
-    filename?: string
+    filePath: string
   ): Promise<void> {
-    await apiClient.download(
-      `/sessions/${sessionId}/files/${filePath}`,
-      filename
-    )
+    await saveSessionFile(sessionId, filePath)
   },
 
   /**
-   * 在系统中打开文件
+   * 打开文件。
+   * Electron 调后端 shell.openPath（同机）；其余端取回字节后交给本机系统处理 ——
+   * 后端远程时绝不能让服务器去「打开」文件。
    */
   async openFile(
     sessionId: string,
     filePath: string
-  ): Promise<{ success: boolean; file_path: string }> {
-    return apiClient.post(`/sessions/${sessionId}/open/${filePath}`)
+  ): Promise<void> {
+    await openSessionFile(sessionId, filePath)
   },
 
   /**

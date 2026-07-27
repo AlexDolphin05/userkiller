@@ -2,7 +2,16 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- viewport-fit=cover：iOS 刘海/灵动岛与鸿蒙曲面屏下由 CSS 的 env(safe-area-inset-*) 接管边距
+       interactive-widget=resizes-content：Android/鸿蒙 软键盘弹出时压缩视口而不是整页上推 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#33200f">
+  <meta name="format-detection" content="telephone=no">
+  <!-- iOS 全屏 WebView（Capacitor / 加到主屏幕） -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="办公小助手">
+  <meta name="mobile-web-app-capable" content="yes">
   <title>AI自动化办公软件</title>
   <style>
     * {
@@ -10,10 +19,20 @@
       padding: 0;
       box-sizing: border-box;
     }
-    
+
+    html {
+      /* 关掉 WebView 的字号自动放大：横竖屏切换时布局才不会跳 */
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+    }
+
     body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif;
       overflow: hidden;
+      /* 移动端：禁掉整页橡皮筋和双击缩放，滚动交给内部容器 */
+      overscroll-behavior: none;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
     }
   </style>
 </head>
@@ -22,4 +41,3 @@
   <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>
-

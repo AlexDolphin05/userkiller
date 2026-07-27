@@ -4,6 +4,7 @@ import {
   Star, Check, Flag, Lightbulb, Route, FileSpreadsheet, FilePenLine,
   FileText, File, Download, RotateCcw, HelpCircle, GripVertical,
 } from 'lucide-react'
+import { isTouchPrimary } from '../platform'
 import './ChatArea.css'
 
 const LEVELS = [
@@ -254,6 +255,7 @@ function ChatArea({
   defaultDetailLevel = 'summary',
   dragHandleProps,
 }) {
+  const touchPrimary = isTouchPrimary()
   const [input, setInput] = useState('')
   const [levels, setLevels] = useState({})
   const [expanded, setExpanded] = useState({})
@@ -291,6 +293,8 @@ function ChatArea({
   }
 
   const handleKeyDown = (e) => {
+    // 触摸端软键盘的回车就是换行键，抢它来发送会让人没法打多行；发送交给右侧按钮
+    if (touchPrimary) return
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend() }
   }
 
@@ -408,7 +412,8 @@ function ChatArea({
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
             rows={1}
-            placeholder="用大白话说说你要办的事…（Shift+Enter 换行）"
+            enterKeyHint={touchPrimary ? 'enter' : undefined}
+            placeholder={touchPrimary ? '用大白话说说你要办的事…' : '用大白话说说你要办的事…（Shift+Enter 换行）'}
           />
           {isExecuting ? (
             <button className="composer-send stop" onClick={handleStop} title="先停一下">

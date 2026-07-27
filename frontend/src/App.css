@@ -1,11 +1,13 @@
 /* ══════════ DeskShell — warm walnut desk, top bar, three-column PanelHost ══════════ */
 .app {
   position: relative;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  /* 安全区：桌面端全为 0，手机/鸿蒙端把内容让出刘海与底部横条 */
+  padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
   color: var(--color-text);
   background-color: var(--wood-base);
   /* Figured walnut, satin-lacquered: warm amber depth through the middle,
@@ -155,7 +157,112 @@
 }
 .rail-grip { color: rgba(245, 234, 216, 0.4); margin-bottom: 10px; }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   多端形态 —— 由 App.tsx 的 useBreakpoint 写在 .app[data-layout] 上
+     desktop ≥1180px  三栏木桌（原样）
+     tablet  768–1179  对话 + 一个侧栏，另一个收成侧条
+     phone   <768      单栏 + 底部导航
+   ══════════════════════════════════════════════════════════════════════ */
+
+/* ── 平板：列更窄、间距更紧，木纹与投影保持不变 ── */
+.app[data-layout="tablet"] .desk { padding: 12px; gap: 12px; }
+.app[data-layout="tablet"] .col--notebook:not(.col--collapsed) { width: 232px; }
+.app[data-layout="tablet"] .col--folder:not(.col--collapsed) { width: 262px; }
+.app[data-layout="tablet"] .col--collapsed { width: 42px !important; flex: 0 0 42px !important; }
+
+/* 窄桌面窗口（还没到平板断点，但三栏已经挤了） */
 @media (max-width: 1160px) {
   .col--notebook:not(.col--collapsed) { width: 216px; }
   .col--folder:not(.col--collapsed) { width: 258px; }
+}
+
+/* ── 手机：单栏铺满，底部让出导航条 ── */
+.app[data-layout="phone"] .desk--single {
+  padding: 10px 10px 0;
+  gap: 0;
+}
+
+.col--single {
+  flex: 1;
+  width: 100% !important;
+  min-width: 0;
+  /* 键盘弹起时容器变矮，输入框才不会被盖住 */
+  padding-bottom: var(--keyboard-inset);
+  transition: padding-bottom 0.18s ease;
+}
+
+/* 手机上没有拖拽换位与折叠侧条，相关手柄一律隐藏 */
+.app[data-layout="phone"] .panel-grip,
+.app[data-layout="phone"] .folder-handle,
+.app[data-layout="phone"] .notes-handle { display: none; }
+
+/* ── 底部导航 ── */
+.tabbar {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+  display: flex;
+  align-items: stretch;
+  height: calc(var(--tabbar-height) + var(--safe-bottom));
+  padding-bottom: var(--safe-bottom);
+  background: rgba(18, 11, 5, 0.62);
+  backdrop-filter: blur(14px);
+  box-shadow: inset 0 1px 0 rgba(255, 236, 200, 0.10);
+}
+/* 键盘弹起时导航条无意义，收起来把空间还给输入框 */
+:root[data-keyboard="open"] .tabbar { display: none; }
+
+.tabbar-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: var(--touch-target);
+  border: 0;
+  background: transparent;
+  color: rgba(245, 234, 216, 0.62);
+  font-family: var(--font-body);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  transition: color 0.16s ease;
+}
+.tabbar-item.active { color: var(--tape-peach); }
+.tabbar-item:active { background: rgba(255, 255, 255, 0.06); }
+
+.tabbar-icon { position: relative; display: grid; place-items: center; }
+
+/* 「有新成果」提示点 —— 不带数字、不闪，看过即消失。
+   计数类信息（几个会话、几个文件）留在面板内部，不往导航上堆。 */
+.tabbar-dot {
+  position: absolute;
+  top: -1px;
+  right: -5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tape-peach);
+  /* 描边让它在深色导航条上有边界，又不会像红色警告那样刺眼 */
+  box-shadow: 0 0 0 2px rgba(20, 12, 5, 0.9);
+  animation: noteIn 0.22s ease-out;
+}
+
+.tabbar-working {
+  position: absolute;
+  top: -3px;
+  right: -5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-accent-2-400);
+  animation: tabPulse 1.4s ease-in-out infinite;
+}
+
+.tabbar-label { line-height: 1.1; }
+
+/* ── 横屏手机：高度紧张，压缩顶栏与导航 ── */
+@media (max-height: 480px) and (orientation: landscape) {
+  .app[data-layout="phone"] .tabbar { height: calc(48px + var(--safe-bottom)); }
+  .app[data-layout="phone"] .tabbar-label { display: none; }
 }

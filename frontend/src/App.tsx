@@ -1,13 +1,22 @@
 import { useState, useEffect, useRef } from 'react'
-import { GripVertical } from 'lucide-react'
+import { GripVertical, NotebookPen, FolderOpen, MessagesSquare } from 'lucide-react'
 import TitleBar from './components/TitleBar'
 import SessionSidebar from './components/SessionSidebar'
 import WorkspacePanel from './components/WorkspacePanel'
 import ChatArea from './components/ChatArea'
 import TemplateLibrary from './components/TemplateLibrary'
 import ToastContainer from './components/ToastContainer'
+import ServerSetup from './components/ServerSetup'
 import api, { subscribeToSessionStatus } from './utils/api'
 import { showToast } from './utils/toast'
+import {
+  bridge,
+  hasHardwareBack,
+  isNative,
+  needsServerSetup,
+  useBreakpoint,
+  useKeyboardInset,
+} from './platform'
 import type { Session, ChatMessage, FileInfo, ActivityStep, ExecutionStatusResponse } from './types'
 import './App.css'
 
@@ -18,6 +27,17 @@ type PanelId = 'notebook' | 'folder' | 'chat'
 const DETAIL_LABELS: Record<DetailLevel, string> = { result: '只看结果', summary: '看总结', full: '看全过程' }
 const PANEL_LABELS: Record<PanelId, string> = { notebook: '我的记事本', folder: '文件夹', chat: '对话' }
 const DEFAULT_ORDER: PanelId[] = ['notebook', 'folder', 'chat']
+/** 执行过程的中间产物，不算「成果」，不进文件夹角标 */
+const HIDDEN_OUTPUT_FILES = [
+  'task-plan.md', 'final-report.md', 'document-structure-summary.json',
+  'template-field-mapping.json', 'template-fill-report.json',
+]
+/** 手机底部导航：三个面板轮流占满屏幕 */
+const PHONE_TABS: Array<{ id: PanelId; label: string; Icon: typeof NotebookPen }> = [
+  { id: 'notebook', label: '记事本', Icon: NotebookPen },
+  { id: 'folder', label: '文件夹', Icon: FolderOpen },
+  { id: 'chat', label: '对话', Icon: MessagesSquare },
+]
 /** Each preset defines both the column order and which sides are collapsed. */
 const PRESET_ORDER: Record<LayoutPreset, PanelId[]> = {
   balanced: ['notebook', 'folder', 'chat'],
@@ -59,9 +79,44 @@ function App() {
   const [defaultDetailLevel, setDefaultDetailLevel] = useState<DetailLevel>('summary')
   const sseCleanupRef = useRef<Record<string, () => void>>({})
 
+  /* ── 多端形态 ── */
+  const breakpoint = useBreakpoint()
+  const isPhone = breakpoint === 'phone'
+  const isTablet = breakpoint === 'tablet'
+  /** 手机上一次只显示一个面板，由底部导航切换 */
+  const [activePanel, setActivePanel] = useState<PanelId>('chat')
+  /** 有刚办完、还没看过的成果 —— 底部导航据此显示一个小点 */
+  const [hasNewOutputs, setHasNewOutputs] = useState(false)
+  const [showServerSetup, setShowServerSetup] = useState(() => needsServerSetup())
+  const serverConfigured = !needsServerSetup()
+
+  // 软键盘高度写进 CSS 变量，输入区据此抬起（桌面端不需要）
+  useKeyboardInset(isPhone || isTablet || isNative)
+
+  // 一进文件夹就算看过了；非手机形态文件夹一直在眼前，也不该留提示
   useEffect(() => {
-    loadSessions()
-  }, [])
+    if (!hasNewOutputs) return
+    if (!isPhone || activePanel === 'folder') setHasNewOutputs(false)
+  }, [hasNewOutputs, isPhone, activePanel])
+
+  useEffect(() => {
+    if (serverConfigured) loadSessions()
+  }, [serverConfigured])
+
+  /* 平板：三栏塞不下，默认留「文件夹 + 对话」，记事本收成侧条随时点开 */
+  const appliedTabletDefault = useRef(false)
+  useEffect(() => {
+    if (!isTablet || appliedTabletDefault.current) return
+    appliedTabletDefault.current = true
+    setCollapsed({ notebook: true, folder: false })
+  }, [isTablet])
+
+  /* 桌面：还原用户自己的折叠偏好（focus 预设才两边都收） */
+  useEffect(() => {
+    if (breakpoint !== 'desktop') return
+    appliedTabletDefault.current = false
+    setCollapsed(layoutPreset === 'focus' ? { notebook: true, folder: true } : { notebook: false, folder: false })
+  }, [breakpoint, layoutPreset])
 
   const previousSessionIdRef = useRef<string | null>(null)
 
@@ -171,7 +226,11 @@ function App() {
     },
   })
 
-  const collapseCol = (col: 'notebook' | 'folder') => setCollapsed(prev => ({ ...prev, [col]: true }))
+  const collapseCol = (col: 'notebook' | 'folder') => {
+    // 手机上没有侧条形态，折叠手柄的语义变成「回到对话」
+    if (isPhone) { setActivePanel('chat'); return }
+    setCollapsed(prev => ({ ...prev, [col]: true }))
+  }
 
   const expandCol = (col: 'notebook' | 'folder') => {
     setCollapsed(prev => ({ ...prev, [col]: false }))
@@ -201,6 +260,20 @@ function App() {
     window.addEventListener('keydown', handleKeyPress)
     return () => window.removeEventListener('keydown', handleKeyPress)
   }, [templateMode])
+
+  /* ── 物理返回键（Android / 鸿蒙）：先关抽屉，再退回对话，最后才让系统处理 ── */
+  const backHandlerRef = useRef<() => boolean>(() => false)
+  backHandlerRef.current = () => {
+    if (showTemplateLibrary) { setShowTemplateLibrary(false); return true }
+    if (showServerSetup && serverConfigured) { setShowServerSetup(false); return true }
+    if (isPhone && activePanel !== 'chat') { setActivePanel('chat'); return true }
+    return false
+  }
+
+  useEffect(() => {
+    if (!hasHardwareBack) return
+    return bridge().onBackPressed(() => backHandlerRef.current())
+  }, [])
 
   const loadSessions = async () => {
     try {
@@ -269,6 +342,7 @@ function App() {
       setMessages([])
       setWorkspaceFiles([])
       setOutputFiles([])
+      if (isPhone) setActivePanel('chat')
     } catch (error: any) {
       console.error('创建会话失败:', error)
       showToast('error', '创建会话失败: ' + (error?.message || '未知错误'))
@@ -296,6 +370,10 @@ function App() {
   const handleSelectSession = (session: Session) => {
     setCurrentSession(session)
     setFocusedFile('')
+    // 换会话时旧会话的成果早就存在了，不算「新」
+    setHasNewOutputs(false)
+    // 手机上选完会话直接进对话，省一次点击
+    if (isPhone) setActivePanel('chat')
   }
 
   const handleUploadFile = async (file: File) => {
@@ -439,7 +517,7 @@ function App() {
     if (!currentSession) return
 
     try {
-      await api.session.downloadFile(currentSession.id, `output/${filename}`, filename)
+      await api.session.downloadFile(currentSession.id, `output/${filename}`)
       showToast('success', `已下载 ${filename}`)
     } catch (error: any) {
       console.error('下载文件失败:', error)
@@ -527,9 +605,8 @@ function App() {
           }
 
           const fileData = await api.session.getFiles(sessionId)
-          const hiddenFiles = ['task-plan.md', 'final-report.md', 'document-structure-summary.json', 'template-field-mapping.json', 'template-fill-report.json']
           const generatedFiles = (fileData.output || [])
-            .filter(f => !hiddenFiles.includes(f.name))
+            .filter(f => !HIDDEN_OUTPUT_FILES.includes(f.name))
             .map(f => ({ name: f.name, size: f.size, path: `output/${f.name}` }))
           const summaryMessage = generateCompletionSummary(payload, generatedFiles)
 
@@ -558,6 +635,9 @@ function App() {
             const filtered = prev.filter(m => !m.loading)
             return [...filtered, finalMessage]
           })
+
+          // 真的产出了东西才提示；用户已经在文件夹页就不用提示
+          if (generatedFiles.length > 0) setHasNewOutputs(true)
 
           // Update cache with the final message so loadSessionData doesn't wipe it
           const cachedData = sessionDataCache.current.get(sessionId) || { workspaceFiles: [], outputFiles: [], messages: [] }
@@ -803,96 +883,145 @@ function App() {
     return parts.join('\n')
   }
 
+  /** 面板内容与形态无关，只有外壳（列/单屏）不同 —— 三档布局共用这一份 */
+  const renderPanelBody = (id: PanelId) => {
+    if (id === 'notebook') {
+      return (
+        <SessionSidebar
+          sessions={sessions}
+          currentSession={currentSession}
+          onSelectSession={handleSelectSession}
+          onDeleteSession={handleDeleteSession}
+          onCreateSession={handleCreateSession}
+          onCollapse={() => collapseCol('notebook')}
+          dragHandleProps={panelDragProps('notebook')}
+        />
+      )
+    }
+    if (id === 'folder') {
+      return (
+        <WorkspacePanel
+          workspaceFiles={workspaceFiles}
+          outputFiles={outputFiles}
+          onUploadFile={handleUploadFile}
+          onDeleteFile={handleDeleteFile}
+          currentSession={currentSession}
+          focusedFile={focusedFile}
+          onFocusFile={setFocusedFile}
+          onCollapse={() => collapseCol('folder')}
+          dragHandleProps={panelDragProps('folder')}
+        />
+      )
+    }
+    return (
+      <ChatArea
+        messages={messages}
+        currentSession={currentSession}
+        onSendMessage={handleSendMessage}
+        isExecuting={isExecuting}
+        onSaveAsTemplate={handleSaveAsTemplate}
+        onStopExecution={handleStopExecution}
+        focusedFile={focusedFile}
+        onRevertToMessage={handleRevertToMessage}
+        onOpenGeneratedFile={handleOpenGeneratedFile}
+        onDownloadGeneratedFile={handleDownloadGeneratedFile}
+        onUploadFile={handleUploadFile}
+        onClearFocus={() => setFocusedFile('')}
+        defaultDetailLevel={defaultDetailLevel}
+        dragHandleProps={panelDragProps('chat')}
+      />
+    )
+  }
+
+  /**
+   * 底部导航的提示点。
+   *
+   * 只提示「刚办完、你还没看过的成果」——会话数、文件数这类常量不是消息，
+   * 常驻角标只会让人一直觉得有事没处理。看过文件夹即消失，换会话也重置。
+   */
+  const showNewOutputHint = isPhone && hasNewOutputs && activePanel !== 'folder'
+
   return (
-    <div className="app on-wood">
+    <div className="app on-wood" data-layout={breakpoint}>
       <TitleBar
         onOpenTemplates={() => setShowTemplateLibrary(true)}
         layoutPreset={layoutPreset}
         onChangePreset={changePreset}
         onOpenSettings={cycleDetailDefault}
+        compact={isPhone}
+        showPresets={breakpoint === 'desktop'}
+        onOpenServerSettings={isNative ? () => setShowServerSetup(true) : undefined}
+        sessionName={isPhone && currentSession ? currentSession.name : ''}
       />
-      <div className="desk" data-preset={layoutPreset}>
-        {panelOrder.map(id => {
-          const cls = [
-            'col',
-            `col--${id}`,
-            dragPanel === id ? 'col--dragging' : '',
-            dropPanel === id ? 'col--drop' : '',
-          ].filter(Boolean).join(' ')
 
-          if (id !== 'chat' && collapsed[id]) {
+      {isPhone ? (
+        /* 手机：一次一个面板，底部导航切换 */
+        <div className="desk desk--single">
+          <div className={`col col--${activePanel} col--single`}>
+            {renderPanelBody(activePanel)}
+          </div>
+        </div>
+      ) : (
+        <div className="desk" data-preset={layoutPreset}>
+          {panelOrder.map(id => {
+            const cls = [
+              'col',
+              `col--${id}`,
+              dragPanel === id ? 'col--dragging' : '',
+              dropPanel === id ? 'col--drop' : '',
+            ].filter(Boolean).join(' ')
+
+            if (id !== 'chat' && collapsed[id]) {
+              return (
+                <div
+                  key={id}
+                  className={`${cls} col--collapsed`}
+                  onClick={() => expandCol(id)}
+                  title={`展开${PANEL_LABELS[id]}`}
+                  {...panelDropProps(id)}
+                >
+                  <span className="rail-grip" {...panelDragProps(id)}>
+                    <GripVertical size={14} strokeWidth={2.5} />
+                  </span>
+                  <span className="rail-label">{PANEL_LABELS[id]}</span>
+                </div>
+              )
+            }
+
             return (
-              <div
+              <div key={id} className={cls} {...panelDropProps(id)}>
+                {renderPanelBody(id)}
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      {isPhone && (
+        <nav className="tabbar" role="tablist" aria-label="主导航">
+          {PHONE_TABS.map(({ id, label, Icon }) => {
+            const hasNewHint = id === 'folder' && showNewOutputHint
+            return (
+              <button
                 key={id}
-                className={`${cls} col--collapsed`}
-                onClick={() => expandCol(id)}
-                title={`展开${PANEL_LABELS[id]}`}
-                {...panelDropProps(id)}
+                type="button"
+                role="tab"
+                aria-selected={activePanel === id}
+                className={`tabbar-item ${activePanel === id ? 'active' : ''}`}
+                aria-label={hasNewHint ? `${PANEL_LABELS[id]}（有新成果）` : PANEL_LABELS[id]}
+                onClick={() => setActivePanel(id)}
               >
-                <span className="rail-grip" {...panelDragProps(id)}>
-                  <GripVertical size={14} strokeWidth={2.5} />
+                <span className="tabbar-icon">
+                  <Icon size={22} strokeWidth={2.5} />
+                  {hasNewHint && <span className="tabbar-dot" />}
+                  {id === 'chat' && isExecuting && <span className="tabbar-working" />}
                 </span>
-                <span className="rail-label">{PANEL_LABELS[id]}</span>
-              </div>
+                <span className="tabbar-label">{label}</span>
+              </button>
             )
-          }
-
-          if (id === 'notebook') {
-            return (
-              <div key={id} className={cls} {...panelDropProps(id)}>
-                <SessionSidebar
-                  sessions={sessions}
-                  currentSession={currentSession}
-                  onSelectSession={handleSelectSession}
-                  onDeleteSession={handleDeleteSession}
-                  onCreateSession={handleCreateSession}
-                  onCollapse={() => collapseCol('notebook')}
-                  dragHandleProps={panelDragProps('notebook')}
-                />
-              </div>
-            )
-          }
-
-          if (id === 'folder') {
-            return (
-              <div key={id} className={cls} {...panelDropProps(id)}>
-                <WorkspacePanel
-                  workspaceFiles={workspaceFiles}
-                  outputFiles={outputFiles}
-                  onUploadFile={handleUploadFile}
-                  onDeleteFile={handleDeleteFile}
-                  currentSession={currentSession}
-                  focusedFile={focusedFile}
-                  onFocusFile={setFocusedFile}
-                  onCollapse={() => collapseCol('folder')}
-                  dragHandleProps={panelDragProps('folder')}
-                />
-              </div>
-            )
-          }
-
-          return (
-            <div key={id} className={cls} {...panelDropProps(id)}>
-              <ChatArea
-                messages={messages}
-                currentSession={currentSession}
-                onSendMessage={handleSendMessage}
-                isExecuting={isExecuting}
-                onSaveAsTemplate={handleSaveAsTemplate}
-                onStopExecution={handleStopExecution}
-                focusedFile={focusedFile}
-                onRevertToMessage={handleRevertToMessage}
-                onOpenGeneratedFile={handleOpenGeneratedFile}
-                onDownloadGeneratedFile={handleDownloadGeneratedFile}
-                onUploadFile={handleUploadFile}
-                onClearFocus={() => setFocusedFile('')}
-                defaultDetailLevel={defaultDetailLevel}
-                dragHandleProps={panelDragProps('chat')}
-              />
-            </div>
-          )
-        })}
-      </div>
+          })}
+        </nav>
+      )}
 
       {showTemplateLibrary && (
         <TemplateLibrary
@@ -903,6 +1032,15 @@ function App() {
           currentSession={currentSession}
         />
       )}
+
+      {showServerSetup && (
+        <ServerSetup
+          dismissible={serverConfigured}
+          onDone={() => { setShowServerSetup(false); void loadSessions() }}
+          onClose={() => setShowServerSetup(false)}
+        />
+      )}
+
       <ToastContainer />
     </div>
   )

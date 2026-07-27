@@ -196,3 +196,21 @@
 .file-act:hover { background: rgba(0, 0, 0, 0.06); }
 .file-act.danger { color: var(--color-neutral-600); }
 .file-act.danger:hover { color: var(--color-accent-700); background: var(--color-accent-100); }
+
+/* ══════════ 移动端：文件夹作为独立一屏 ══════════ */
+/* 手机形态（与 platform/useBreakpoint.ts 判定一致：窄屏，或矮的横屏） */
+@media (max-width: 767px), (max-width: 1179px) and (max-height: 519px) {
+  .folder-col { padding-left: 12px; padding-right: 12px; }
+  .folder-title-row { padding-left: 0; }
+
+  /* 手机没有拖放文件的概念，提示词换成点按引导（文案在 JSX 里按指针类型切换） */
+  .drop-zone { min-height: 0; }
+  .zone-empty { padding: 16px 12px; font-size: 13px; }
+
+  .put-in-btn { min-height: 36px; padding: 0 12px; }
+
+  .file-card { padding: 11px 12px; gap: 11px; }
+  .file-name { font-size: 14px; }
+  .file-act { width: 38px; height: 38px; }
+  .file-hover-acts { gap: 4px; }
+}

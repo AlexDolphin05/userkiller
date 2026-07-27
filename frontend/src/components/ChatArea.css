@@ -611,3 +611,73 @@
 .composer-send:hover:not(:disabled) { background: var(--color-accent-600); }
 .composer-send:disabled { opacity: 0.4; cursor: not-allowed; }
 .composer-send.stop { background: var(--color-accent-700); }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   移动端适配 —— 手机单栏形态下的对话区
+   ══════════════════════════════════════════════════════════════════════ */
+/* 手机形态（与 platform/useBreakpoint.ts 判定一致：窄屏，或矮的横屏） */
+@media (max-width: 767px), (max-width: 1179px) and (max-height: 519px) {
+  .chat-col { border-radius: 14px; }
+
+  /* 顶栏已经显示会话名了，这里只留状态徽标，省下一整行高度 */
+  .chat-header { padding: 10px 14px; align-items: center; justify-content: flex-end; }
+  .chat-header-info { display: none; }
+
+  .messages-area { padding: 16px 14px; gap: 18px; }
+
+  .assistant-msg { gap: 9px; }
+  .assistant-avatar { width: 32px; height: 32px; flex-shrink: 0; }
+  .assistant-toprow { flex-wrap: wrap; gap: 6px; }
+  .detail-opt { font-size: 11.5px; padding: 5px 8px; }
+
+  .user-note { max-width: 88%; }
+
+  /* 6 段进度在 375px 宽度下必然溢出：改成横向滑动，当前段可见即可 */
+  .stage-rail {
+    margin-bottom: 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+  }
+  .stage-rail::-webkit-scrollbar { display: none; }
+  .stage-cell { min-width: 74px; scroll-snap-align: center; }
+  .stage-label { font-size: 10.5px; }
+
+  /* 成果卡改为整宽堆叠，按钮才够大 */
+  .result-cards { gap: 10px; margin-bottom: 12px; }
+  .result-card { width: 100%; transform: none !important; }
+  .result-open { min-height: var(--touch-target); flex: 1; }
+  .result-dl { min-width: var(--touch-target); min-height: var(--touch-target); }
+
+  .welcome { padding: 18px 14px; }
+  .welcome-mark { width: 54px; height: 54px; margin-bottom: 14px; }
+  .welcome-title { font-size: 21px; }
+  .welcome-sub { font-size: 13px; margin-bottom: 16px; }
+  .example-chip { font-size: 12px; padding: 10px 13px; min-height: var(--touch-target); }
+
+  /* 输入区：贴着底部导航，同时让出安全区 */
+  .composer-wrap { padding: 8px 12px 10px; }
+  .composer { padding: 10px 12px; border-radius: 16px; gap: 10px; }
+  .composer-input { font-size: 16px; max-height: 120px; }
+  .composer-attach { min-width: 36px; min-height: 36px; justify-content: center; }
+  .composer-send { width: var(--touch-target); height: var(--touch-target); }
+
+  .stop-btn, .save-template-btn, .process-chip { min-height: var(--touch-target); }
+}
+
+/* 触摸端：靠 hover 才出现的回撤按钮改为常显（半透明），否则手机上根本点不到 */
+@media (pointer: coarse) {
+  .revert-btn { opacity: 0.5; }
+  .assistant-revert { opacity: 0.5; }
+  .revert-btn:active { background: var(--color-accent-100); }
+}
+
+/* 矮横屏（横过来的手机、折叠屏外屏）：竖向空间极紧，砍掉欢迎页的装饰 */
+@media (max-height: 480px) and (orientation: landscape) {
+  /* 居中 + 溢出会让顶部内容滚不到，矮屏改成从上往下排 */
+  .welcome { padding: 10px 14px; justify-content: flex-start; }
+  .welcome-mark, .welcome-sub { display: none; }
+  .welcome-title { font-size: 18px; margin-bottom: 10px; }
+  .composer-wrap { padding: 6px 12px 8px; }
+  .chat-header { padding: 8px 14px; }
+}

@@ -4,6 +4,8 @@ import {
   FileSpreadsheet, FilePenLine, FileText, FileImage, File,
 } from 'lucide-react'
 import api from '../utils/api'
+import { isTouchPrimary } from '../platform'
+import { showToast } from '../utils/toast'
 import './WorkspacePanel.css'
 
 const HIDDEN_OUTPUT_FILES = [
@@ -44,6 +46,13 @@ function FileCard({ file, kind, focused, onClick, onDoubleClick, onDownload, onD
       onClick={onClick}
       onDoubleClick={onDoubleClick}
       title={result ? '点击下载' : '单击聚焦 · 双击打开'}
+      /* 文件卡也是 div：补按钮语义，键盘/读屏/鸿蒙无障碍都能用 */
+      role="button"
+      tabIndex={0}
+      aria-label={`${file.name}${result ? '（成果，点击打开）' : '（材料，点击聚焦）'}`}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick && onClick() }
+      }}
     >
       <div className={`file-tile tile--${visualKind}`}>
         <Icon size={18} strokeWidth={2.5} />
@@ -83,6 +92,7 @@ function WorkspacePanel({
 }) {
   const fileInputRef = useRef(null)
   const [isDragging, setIsDragging] = useState(false)
+  const touchPrimary = isTouchPrimary()
 
   const materials = workspaceFiles || []
   const visibleOutputs = (outputFiles || []).filter((f) => !HIDDEN_OUTPUT_FILES.includes(f.name))
@@ -93,23 +103,27 @@ function WorkspacePanel({
     e.target.value = ''
   }
 
+  // 打开/保存都交给平台层：桌面调系统程序，手机与鸿蒙写沙箱后弹系统面板
   const openFile = async (filename, isOutput) => {
     if (!currentSession) return
+    const type = isOutput ? 'output' : 'workspace'
     try {
-      const type = isOutput ? 'output' : 'workspace'
-      const result = await api.session.openFile(currentSession.id, `${type}/${filename}`)
-      if (result.success && result.file_path && window.electronAPI?.openFile) {
-        await window.electronAPI.openFile(result.file_path)
-      }
+      await api.session.openFile(currentSession.id, `${type}/${filename}`)
     } catch (error) {
       console.error('打开文件失败:', error)
+      showToast('error', `打开文件失败：${error?.message || '未知错误'}`)
     }
   }
 
-  const downloadFile = (filename, isOutput) => {
+  const downloadFile = async (filename, isOutput) => {
     if (!currentSession) return
     const type = isOutput ? 'output' : 'workspace'
-    window.open(`/api/sessions/${currentSession.id}/files/${type}/${filename}`, '_blank')
+    try {
+      await api.session.downloadFile(currentSession.id, `${type}/${filename}`)
+    } catch (error) {
+      console.error('保存文件失败:', error)
+      showToast('error', `保存文件失败：${error?.message || '未知错误'}`)
+    }
   }
 
   const handleDrop = (e) => {
@@ -163,7 +177,13 @@ function WorkspacePanel({
             onDrop={handleDrop}
           >
             {materials.length === 0 ? (
-              <div className="zone-empty">{isDragging ? '松开鼠标放入材料' : '拖文件到这里，或点「放入」'}</div>
+              <div className="zone-empty">
+                {isDragging
+                  ? '松开鼠标放入材料'
+                  : touchPrimary
+                    ? '点右上角「放入」选择文件'
+                    : '拖文件到这里，或点「放入」'}
+              </div>
             ) : (
               materials.map((file) => (
                 <FileCard

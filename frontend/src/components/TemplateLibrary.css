@@ -905,3 +905,53 @@
     display: none;
   }
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   移动端：弹窗改「底部抽屉」—— 手机上居中弹窗顶不到边、又摸不到底
+   ══════════════════════════════════════════════════════════════════════ */
+/* 手机形态（与 platform/useBreakpoint.ts 判定一致：窄屏，或矮的横屏） */
+@media (max-width: 767px), (max-width: 1179px) and (max-height: 519px) {
+  .template-modal-overlay {
+    align-items: flex-end;
+    /* 安全区：顶部躲刘海，底部躲手势条 */
+    padding: calc(var(--safe-top) + 24px) 0 0;
+  }
+
+  .template-modal-content {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    border-radius: 20px 20px 0 0;
+    border-bottom: 0;
+    padding-bottom: var(--safe-bottom);
+    animation: sheetUp 0.26s var(--ease-out);
+  }
+
+  /* 分类不再占一整块竖向空间，改成横向滑动的标签条 */
+  .category-sidebar {
+    max-height: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+  }
+  .category-tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .category-tab { flex: 0 0 auto; min-height: var(--touch-target); }
+
+  .preview-content {
+    width: 100%;
+    max-height: calc(100dvh - var(--safe-top) - 40px);
+    border-radius: 18px 18px 0 0;
+  }
+  .preview-overlay { align-items: flex-end; }
+}
+
+@keyframes sheetUp {
+  from { transform: translateY(6%); opacity: 0.6; }
+  to { transform: translateY(0); opacity: 1; }
+}
