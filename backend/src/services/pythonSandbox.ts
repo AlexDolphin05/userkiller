@@ -153,10 +153,26 @@ function buildWrappedScript(
   userCode: string,
   workspacePath: string,
   outputPath: string,
-  maxMemoryMb: number
+  maxMemoryMb: number,
+  userImports: string[] = []
 ): string {
   const wsSafe = workspacePath.replace(/'/g, "\\'")
   const outSafe = outputPath.replace(/'/g, "\\'")
+
+  /**
+   * 先导入、后上锁。
+   *
+   * 白名单库在 import 阶段会正常读系统文件（openpyxl → mimetypes → /etc/apache2/mime.types），
+   * 如果 open() 钩子已经装上，这些读取会被判成越权，import 直接失败 ——
+   * 结果就是任何 Excel 任务都跑不起来。所以在装钩子之前把要用的库先导入完。
+   *
+   * 除了用户代码显式 import 的，还要带上 pandas 写 Excel 时才懒加载的引擎。
+   */
+  const preImports = Array.from(new Set([
+    ...userImports,
+    'mimetypes',
+    ...(userImports.includes('pandas') ? ['openpyxl', 'xlrd'] : []),
+  ])).filter(m => /^[A-Za-z_][\w]*$/.test(m))
 
   return [
     '# -*- coding: utf-8 -*-',
@@ -171,25 +187,56 @@ function buildWrappedScript(
     `WORKSPACE_PATH = os.environ.get('WORKSPACE_PATH', '${wsSafe}')`,
     `OUTPUT_PATH    = os.environ.get('OUTPUT_PATH',    '${outSafe}')`,
     '',
+    '# Pre-import whitelisted libraries while open() is still unrestricted',
+    `for _sb_mod in ${JSON.stringify(preImports)}:`,
+    '    try:',
+    '        __import__(_sb_mod)',
+    '    except Exception:',
+    '        pass',
+    'del _sb_mod',
+    '',
+    '# Read-only paths belonging to the interpreter itself (lazy library data files)',
+    'import sysconfig as _sb_sysconfig, tempfile as _sb_tempfile',
+    '_sb_lib_roots = tuple(os.path.realpath(p) for p in {',
+    '    sys.prefix, sys.base_prefix,',
+    "    _sb_sysconfig.get_paths().get('purelib', ''),",
+    "    _sb_sysconfig.get_paths().get('stdlib', ''),",
+    '} if p)',
+    // openpyxl 写 xlsx 时会把每张表先落到临时文件再读回来打包，
+    // 所以临时目录必须可读可写。TMPDIR 已指向本会话的 temp 目录，天然按会话隔离。
+    '_sb_tmp_roots = tuple(os.path.realpath(p) for p in {',
+    '    _sb_tempfile.gettempdir(),',
+    "    os.environ.get('TEMP_PATH', ''),",
+    '} if p)',
+    '',
     '# Sandbox: intercept open() and prevent bypass',
     'import builtins as _sb_builtins',
-    '_sb_original_open = _sb_builtins.open',
-    'def _sb_safe_open(filename, mode="r", *args, **kwargs):',
-    '    _p = os.path.realpath(str(filename))',
-    '    _writing = any(c in mode for c in "wxa")',
-    '    if _writing:',
-    '        if not _p.startswith(os.path.realpath(OUTPUT_PATH) + os.sep) and _p != os.path.realpath(OUTPUT_PATH):',
-    `            raise PermissionError(f'[sandbox] 写入仅限 OUTPUT_PATH，拒绝: {_p}')`,
-    '    else:',
-    '        _ws_real = os.path.realpath(WORKSPACE_PATH)',
-    '        _out_real = os.path.realpath(OUTPUT_PATH)',
-    '        if not (_p.startswith(_ws_real + os.sep) or _p == _ws_real or _p.startswith(_out_real + os.sep) or _p == _out_real):',
-    `            raise PermissionError(f'[sandbox] 读取仅限 WORKSPACE/OUTPUT，拒绝: {_p}')`,
-    '    return _sb_original_open(filename, mode, *args, **kwargs)',
-    '_sb_builtins.open = _sb_safe_open',
+    // 真正的 open 存在闭包 cell 里，而不是模块全局：
+    // 既让 del 之后钩子仍然可用，又不给用户代码留可读回的全局名。
+    // （早先写成全局 + `del _sb_original_open`，导致任何文件操作首次调用 open()
+    //  就抛 NameError —— execute_python 全线失效。）
+    'def _sb_make_open(_sb_real_open):',
+    '    def _sb_safe_open(filename, mode="r", *args, **kwargs):',
+    '        _p = os.path.realpath(str(filename))',
+    '        _writing = any(c in mode for c in "wxa")',
+    '        if _p.startswith(_sb_tmp_roots):',
+    '            return _sb_real_open(filename, mode, *args, **kwargs)',
+    '        if _writing:',
+    '            if not _p.startswith(os.path.realpath(OUTPUT_PATH) + os.sep) and _p != os.path.realpath(OUTPUT_PATH):',
+    `                raise PermissionError(f'[sandbox] 写入仅限 OUTPUT_PATH，拒绝: {_p}')`,
+    '        else:',
+    '            _ws_real = os.path.realpath(WORKSPACE_PATH)',
+    '            _out_real = os.path.realpath(OUTPUT_PATH)',
+    '            if _p.startswith(_sb_lib_roots):',
+    '                return _sb_real_open(filename, mode, *args, **kwargs)',
+    '            if not (_p.startswith(_ws_real + os.sep) or _p == _ws_real or _p.startswith(_out_real + os.sep) or _p == _out_real):',
+    `                raise PermissionError(f'[sandbox] 读取仅限 WORKSPACE/OUTPUT，拒绝: {_p}')`,
+    '        return _sb_real_open(filename, mode, *args, **kwargs)',
+    '    return _sb_safe_open',
+    '_sb_builtins.open = _sb_make_open(_sb_builtins.open)',
     '',
-    '# Prevent user code from restoring original open or accessing internals',
-    'del _sb_original_open',
+    '# Prevent user code from rebuilding the hook with an unrestricted open',
+    'del _sb_make_open',
     '',
     '# Block dangerous modules at import level',
     '_sb_orig_import = _sb_builtins.__import__',
@@ -233,30 +280,37 @@ export async function executePythonInSandbox(
   const deepseekConfig = await loadDeepSeekConfig()
 
   try {
-    await callMcpTool(deepseekConfig, {
-      serverId: 'filesystem',
-      toolName: 'create_directory',
-      argumentsPayload: { path: tempDir },
-    })
+    // 用 Node 递归建目录：MCP 的 create_directory 不递归，data/temp 不存在时会报
+    // 「Parent directory does not exist」，而 callMcpTool 只返回 isError 不抛异常，
+    // 于是脚本从未落盘、后面 execFile 直接 ENOENT —— execute_python 全线失效的真正原因。
+    await fs.promises.mkdir(tempDir, { recursive: true })
 
     const wrapped = buildWrappedScript(
       code,
       session.workspace_path,
       session.output_path,
-      config.resource_limits.max_memory_mb
+      config.resource_limits.max_memory_mb,
+      // 静态分析已经把用户代码 import 的模块列出来了，直接用来做预导入
+      analysis.imports.filter(m => config.allowed_imports.includes(m))
     )
 
-    await callMcpTool(deepseekConfig, {
+    const writeResult = await callMcpTool(deepseekConfig, {
       serverId: 'filesystem',
       toolName: 'write_file',
       argumentsPayload: { path: scriptPath, content: wrapped },
     })
+    // MCP 失败只体现在 isError 上，必须显式检查，否则会拿着不存在的脚本去执行
+    if (writeResult?.isError) {
+      throw new Error(`写入沙箱脚本失败：${String(writeResult.content).slice(0, 300)}`)
+    }
 
     const { stdout, stderr } = await execFileAsync(venvPython, [scriptPath], {
       env: {
         WORKSPACE_PATH: session.workspace_path,
         OUTPUT_PATH: session.output_path,
         TEMP_PATH: tempDir,
+        // 让 tempfile 落在本会话的 temp 目录里（否则退化到全局 /tmp）
+        TMPDIR: tempDir,
         PATH: process.env.PATH || '',
         HOME: process.env.HOME || '',
         LANG: 'en_US.UTF-8',
