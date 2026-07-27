@@ -1,6 +1,6 @@
 .toast-container {
   position: fixed;
-  top: 44px;
+  top: 52px;
   right: 18px;
   z-index: 10000;
   display: flex;
@@ -15,50 +15,43 @@
   align-items: center;
   gap: 10px;
   padding: 13px 16px;
-  border-radius: 13px;
-  background: var(--dock-bg);
-  border: 1px solid var(--line2);
-  box-shadow: var(--shadow-card);
-  color: var(--ink);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+  color: var(--text-primary);
   font-size: 13px;
   line-height: 1.4;
   pointer-events: auto;
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  animation: fadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: toast-slide-in 0.28s var(--ease-spring);
+}
+
+@keyframes toast-slide-in {
+  from { opacity: 0; transform: translateX(24px) scale(0.96); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
 }
 
 .toast--success {
-  border-color: var(--good);
+  border-color: rgba(52, 211, 153, 0.35);
 }
-
-.toast--success .toast-icon {
-  color: var(--good);
-}
+.toast--success .toast-icon { color: var(--success-color); }
 
 .toast--error {
-  border-color: var(--bad);
+  border-color: rgba(248, 113, 113, 0.35);
 }
-
-.toast--error .toast-icon {
-  color: var(--bad);
-}
+.toast--error .toast-icon { color: var(--error-color); }
 
 .toast--warning {
-  border-color: var(--warn);
+  border-color: rgba(251, 191, 36, 0.35);
 }
-
-.toast--warning .toast-icon {
-  color: var(--warn);
-}
+.toast--warning .toast-icon { color: var(--warning-color); }
 
 .toast--info {
-  border-color: var(--gold-line);
+  border-color: var(--border-accent);
 }
-
-.toast--info .toast-icon {
-  color: var(--gold-text);
-}
+.toast--info .toast-icon { color: var(--accent-bright); }
 
 .toast-icon {
   flex-shrink: 0;
@@ -80,17 +73,17 @@
   flex-shrink: 0;
   background: none;
   border: none;
-  color: var(--ink4);
+  color: var(--text-tertiary);
   cursor: pointer;
   padding: 2px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: color 0.2s, background 0.2s;
+  transition: all 0.2s ease;
 }
 
 .toast-close:hover {
-  color: var(--ink);
-  background: var(--gold-dim);
+  color: var(--text-primary);
+  background: var(--bg-hover);
 }

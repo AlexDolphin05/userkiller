@@ -1,369 +1,198 @@
-/* ─ 展开态 264px ─ */
-.wp-panel {
-  width: 264px;
-  flex-shrink: 0;
+/* ══════════ FolderColumn — a translucent tray sitting on the desk ══════════ */
+.folder-col {
   display: flex;
   flex-direction: column;
-  background: var(--bg);
-  border-right: 1px solid var(--line);
+  height: 100%;
   min-height: 0;
+  background: var(--tray);
+  border-radius: 18px;
+  padding: 8px 14px 14px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 200, 0.07),
+    0 10px 30px rgba(12, 6, 2, 0.32);
 }
 
-.wp-header {
-  height: 54px;
-  flex-shrink: 0;
+.folder-handle {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 16px;
-  border-bottom: 1px solid var(--line);
-}
-
-.wp-title {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ink2);
-}
-
-.wp-total {
-  font-size: 10px;
-  color: var(--ink5);
-}
-
-.wp-collapse-btn {
-  margin-left: auto;
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  border: 1px solid var(--line);
+  justify-content: center;
+  border: 0;
   background: transparent;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--ink4);
-  transition: border-color 0.2s, color 0.2s;
+  padding: 6px 0 4px;
 }
-
-.wp-collapse-btn:hover {
-  border-color: var(--gold-line);
-  color: var(--gold-text);
+.handle-bar {
+  width: 46px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(245, 234, 216, 0.35);
+  transition: background 0.16s ease;
 }
+.folder-handle:hover .handle-bar { background: rgba(245, 234, 216, 0.6); }
 
-.wp-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 14px 12px 20px;
-  min-height: 0;
-}
-
-.wp-empty {
-  padding: 40px 12px;
-  text-align: center;
-  font-size: 12px;
-  color: var(--ink4);
-}
-
-/* ─ dropzone ─ */
-.wp-dropzone {
-  border: 1.5px dashed var(--line2);
-  border-radius: 12px;
-  padding: 13px 12px;
+.folder-title-row {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 18px;
-  cursor: pointer;
-  transition: border-color 0.2s, background 0.2s;
+  justify-content: center;
+  gap: 8px;
+  padding: 2px 0 14px;
+}
+.folder-grip { position: absolute; left: 0; color: rgba(245, 234, 216, 0.35); }
+.folder-title {
+  font-family: var(--font-heading);
+  font-size: 17px;
+  color: var(--color-bg);
 }
 
-.wp-dropzone:hover,
-.wp-dropzone.dragging {
-  border-color: var(--gold-line);
-  background: var(--gold-dim);
-}
-
-.wp-dropzone-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  background: var(--gold-dim);
-  color: var(--gold-text);
-  display: inline-flex;
+.folder-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
+  gap: 12px;
+  color: rgba(245, 234, 216, 0.5);
+  text-align: center;
+}
+.folder-empty p { margin: 0; font-size: 13px; }
+
+.folder-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 -4px;
+  padding: 0 4px;
 }
 
-.wp-dropzone-title {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--ink2);
-}
-
-.wp-dropzone-hint {
-  margin-top: 2px;
-  font-size: 9.5px;
-  color: var(--ink5);
-}
-
-/* ─ 分区标题 ─ */
-.wp-section-head {
+.folder-section-head {
   display: flex;
   align-items: center;
   gap: 7px;
-  margin-bottom: 8px;
+  margin-bottom: 9px;
 }
-
-.wp-section-title {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  color: var(--ink3);
+.folder-section-head.results { margin-top: 18px; }
+.sec-ic.peach { color: var(--tape-peach); }
+.sec-ic.sage { color: var(--tape-sage); }
+.sec-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: rgba(245, 234, 216, 0.75);
 }
-
-.wp-section-count {
-  font-size: 9.5px;
-  color: var(--ink5);
-}
-
-.wp-deliverable {
-  font-size: 10px;
-  color: var(--good);
+.put-in-btn {
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-}
-
-.wp-deliverable-dot {
-  width: 4px;
-  height: 4px;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-family: var(--font-heading);
+  border: 0;
   border-radius: 999px;
-  background: var(--good);
+  background: rgba(255, 244, 230, 0.1);
+  color: var(--color-bg);
+  transition: background 0.16s ease;
 }
-
-.wp-input-list {
-  margin-bottom: 20px;
-}
-
-.wp-empty-files {
-  padding: 14px 10px 18px;
-  text-align: center;
-}
-
-.wp-empty-files p {
-  font-size: 11.5px;
-  color: var(--ink4);
-}
-
-.wp-empty-hint {
-  margin-top: 4px;
-  font-size: 10px !important;
-  color: var(--ink5) !important;
-}
-
-/* ─ 输入文件行 ─ */
-.wp-file {
+.put-in-btn:hover { background: rgba(255, 244, 230, 0.2); }
+.results-count {
+  margin-left: auto;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--color-accent-2-500);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 9px;
-  border: 1px solid var(--line);
-  background: var(--elev);
-  border-radius: 10px;
-  margin-bottom: 6px;
-  cursor: pointer;
-  transition: border-color 0.2s, background 0.2s;
-  position: relative;
-}
-
-.wp-file:hover {
-  border-color: var(--gold-line);
-}
-
-.wp-file.focused {
-  border-color: var(--gold-line);
-  background: var(--gold-dim);
-}
-
-.wp-file-tag {
-  width: 28px;
-  height: 28px;
-}
-
-.wp-file-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.wp-file-name {
-  font-size: 11.5px;
-  color: var(--ink);
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wp-file-meta {
-  margin-top: 1px;
-  font-size: 9px;
-  color: var(--ink5);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wp-focus-chip {
-  font-size: 9px;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--gold-dim);
-  color: var(--gold-text);
-  flex-shrink: 0;
-}
-
-.wp-file-actions {
-  display: none;
-  gap: 3px;
-  flex-shrink: 0;
-}
-
-.wp-file:hover .wp-file-actions {
-  display: inline-flex;
-}
-
-.wp-file:hover .wp-focus-chip {
-  display: none;
-}
-
-.wp-icon-btn {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  border: none;
-  background: transparent;
-  color: var(--ink4);
-  display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: color 0.2s, background 0.2s;
 }
 
-.wp-icon-btn:hover {
-  color: var(--gold-text);
-  background: var(--gold-dim);
-}
-
-.wp-icon-btn.danger:hover {
-  color: var(--bad);
-  background: var(--bad-dim);
-}
-
-/* ─ 输出文件卡 ─ */
-.wp-output {
-  padding: 9px;
-  border: 1px solid var(--line);
-  background: var(--elev);
-  border-radius: 10px;
-  margin-bottom: 6px;
-}
-
-.wp-output-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.wp-output .wp-icon-btn {
-  display: none;
-}
-
-.wp-output:hover .wp-icon-btn {
-  display: inline-flex;
-}
-
-.wp-output-actions {
-  margin-top: 7px;
-  display: flex;
-  gap: 6px;
-}
-
-.wp-open-btn {
-  flex: 1;
-  text-align: center;
-  font-size: 10.5px;
-  padding: 4px 0;
-  border-radius: 7px;
-  border: 1px solid var(--line2);
-  background: transparent;
-  color: var(--ink3);
-  transition: border-color 0.2s, color 0.2s;
-}
-
-.wp-open-btn:hover {
-  border-color: var(--gold-line);
-  color: var(--gold-text);
-}
-
-.wp-download-btn {
-  flex: 1;
-  text-align: center;
-  font-size: 10.5px;
-  padding: 4px 0;
-  border-radius: 7px;
-  border: none;
-  background: var(--gold);
-  color: var(--gold-ink);
-  font-weight: 600;
-  transition: background 0.2s;
-}
-
-.wp-download-btn:hover {
-  background: var(--gold-hi);
-}
-
-/* ─ 收起态 44px 竖条 ─ */
-.wp-collapsed {
-  width: 44px;
-  flex-shrink: 0;
+.drop-zone {
   display: flex;
   flex-direction: column;
+  gap: 8px;
+  border-radius: 12px;
+  transition: box-shadow 0.16s ease, background 0.16s ease;
+}
+.drop-zone.dragging {
+  box-shadow: inset 0 0 0 2px var(--color-accent-400);
+  background: rgba(255, 244, 230, 0.06);
+}
+
+.zone-empty {
+  font-size: 12px;
+  color: rgba(245, 234, 216, 0.5);
+  text-align: center;
+  padding: 16px 10px;
+  border: 1.5px dashed rgba(245, 234, 216, 0.22);
+  border-radius: 12px;
+}
+.zone-empty.muted { border-style: solid; border-color: rgba(245, 234, 216, 0.12); }
+
+.file-card {
+  background: var(--note-cream);
+  border-radius: 12px;
+  padding: 11px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
   align-items: center;
-  gap: 10px;
-  background: var(--bg);
-  border-right: 1px solid var(--line);
-  padding: 15px 0;
+  gap: 11px;
   cursor: pointer;
-  transition: background 0.2s;
+  border: 1px solid transparent;
+  transition: box-shadow 0.16s ease, transform 0.16s ease, border-color 0.16s ease;
 }
+.file-card:hover { box-shadow: var(--shadow-md); transform: translateY(-1px); }
+.file-card.focused { border-color: var(--color-accent-400); box-shadow: var(--shadow-md); }
+.file-card.result { border-color: var(--color-accent-2-200); margin-bottom: 8px; }
 
-.wp-collapsed:hover {
-  background: var(--gold-dim);
-}
-
-.wp-collapsed-btn {
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  border: 1px solid var(--line);
-  display: inline-flex;
+.file-tile {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--ink4);
+  flex-shrink: 0;
+}
+.tile--sheet { background: var(--color-accent-2-100); color: var(--color-accent-2-700); }
+.tile--doc { background: var(--color-accent-100); color: var(--color-accent-700); }
+.tile--image { background: var(--color-neutral-200); color: var(--color-neutral-700); }
+.tile--other { background: var(--color-neutral-200); color: var(--color-neutral-600); }
+
+.file-meta { flex: 1; min-width: 0; }
+.file-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.file-size {
+  font-size: 11px;
+  color: color-mix(in srgb, var(--ink) 48%, transparent);
 }
 
-.wp-collapsed-label {
-  writing-mode: vertical-rl;
-  font-size: 10.5px;
-  letter-spacing: 0.2em;
-  color: var(--ink4);
+.file-hover-acts {
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.16s ease;
 }
-
-.wp-collapsed-count {
-  font-size: 9.5px;
-  color: var(--gold-text);
-  background: var(--gold-dim);
-  border-radius: 5px;
-  padding: 4px 2px;
-  writing-mode: vertical-rl;
+.file-card:hover .file-hover-acts { opacity: 1; }
+.file-act {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  background: transparent;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-accent-2-700);
+  flex-shrink: 0;
+  transition: background 0.16s ease, color 0.16s ease;
 }
+.file-act:hover { background: rgba(0, 0, 0, 0.06); }
+.file-act.danger { color: var(--color-neutral-600); }
+.file-act.danger:hover { color: var(--color-accent-700); background: var(--color-accent-100); }
