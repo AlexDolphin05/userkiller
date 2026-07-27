@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  后端通常跑在局域网里的开发机上（http://192.168.x.x:5001），
+  Android 9 起默认禁止明文流量，这里放开。
+
+  Android 的 domain 规则按域名后缀匹配，无法写 IP 段，所以只能整体放开；
+  正式部署到公网时请把 cleartextTrafficPermitted 改成 false，并用 https 域名。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

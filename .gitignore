@@ -31,11 +31,37 @@ backend/workspaces/
 backend/data/
 backend/config.json
 backend/*.log
+# Python 沙箱虚拟环境（体积很大，用 scripts/setup-python-sandbox.sh 生成）
+backend/python-sandbox-venv/
 backend/.temp_code/
 backend/uploads-tmp/
 
 # 前端构建产物
 frontend/dist/
+
+# 移动端原生工程：源码提交，构建产物与本机配置不提交
+frontend/ios/App/App/public/
+frontend/ios/App/build/
+frontend/ios/App/Pods/
+frontend/ios/App/App.xcworkspace/xcuserdata/
+frontend/ios/App/App.xcodeproj/xcuserdata/
+frontend/ios/DerivedData/
+frontend/android/app/src/main/assets/public/
+frontend/android/app/build/
+frontend/android/build/
+frontend/android/.gradle/
+frontend/android/local.properties
+frontend/android/app/release/
+frontend/android/capacitor-cordova-android-plugins/build/
+
+# 鸿蒙工程
+harmony/entry/src/main/resources/rawfile/
+harmony/**/build/
+harmony/.hvigor/
+harmony/oh_modules/
+harmony/entry/oh_modules/
+harmony/local.properties
+harmony/.idea/
 
 # 临时文件
 *.tmp

@@ -1,0 +1,7 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "办公小助手主模块" },
+    { "name": "EntryAbility_desc", "value": "AI 自动化办公助手" },
+    { "name": "EntryAbility_label", "value": "办公小助手" }
+  ]
+}

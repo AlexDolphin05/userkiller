@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">办公小助手</string>
+    <string name="title_activity_main">办公小助手</string>
+    <string name="package_name">com.aioffice.automation</string>
+    <string name="custom_url_scheme">com.aioffice.automation</string>
+</resources>

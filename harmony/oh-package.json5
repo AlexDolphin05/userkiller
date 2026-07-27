@@ -1,0 +1,7 @@
+{
+  "modelVersion": "5.0.0",
+  "name": "office-assistant-harmony",
+  "version": "1.0.0",
+  "description": "办公小助手 · 鸿蒙壳（ArkWeb 加载前端产物 + ArkTS 原生桥）",
+  "dependencies": {}
+}
